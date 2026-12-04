@@ -2126,9 +2126,13 @@ async function parseResumeAttachment(attachment) {
   return payload;
 }
 
-function buildEmailParserRequest(actionId) {
+async function buildEmailParserRequest(actionId) {
   const item = state.currentItem || {};
-  const body = firstNonEmpty(toPlainString(item.bodyHtml), toPlainString(item.bodyPreview), "");
+  // Reading an Outlook body is asynchronous. Do not race the parser request against
+  // Outlook's initial body callbacks, which can otherwise send an empty preview.
+  const body = await getCurrentEmailBodyForStorage();
+  const bodyHtml = isProbablyHtmlBody(body) ? body : "";
+  const bodyText = bodyHtml ? "" : body;
 
   return {
     parse_type: getEmailAddinRecordType(actionId),
@@ -2139,11 +2143,14 @@ function buildEmailParserRequest(actionId) {
     to: normalizeRecipientList(item.to)
       .map((recipient) => recipient.email)
       .filter(Boolean),
-    cc: [],
-    sent_at: null,
-    message_id: toPlainString(item.itemId) || null,
+    cc: normalizeRecipientList(item.cc)
+      .map((recipient) => recipient.email)
+      .filter(Boolean),
+    sent_at: toPlainString(item.sentAt) || null,
+    message_id: toPlainString(item.messageId) || toPlainString(item.itemId) || null,
     thread_id: toPlainString(item.conversationId) || null,
-    body: body || null
+    body_html: bodyHtml || null,
+    body_text: bodyText || null
   };
 }
 
@@ -2224,12 +2231,13 @@ async function getCurrentEmailBodyForStorage(options = {}) {
 }
 
 async function parseCurrentEmailForAction(actionId) {
+  const parserRequest = await buildEmailParserRequest(actionId);
   const response = await fetch("/api/email/parse", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(buildEmailParserRequest(actionId))
+    body: JSON.stringify(parserRequest)
   });
 
   const payload = await response.json().catch(() => ({}));
@@ -3364,6 +3372,7 @@ function setItemStateFromOffice(item) {
   state.currentItem = {
     itemId: toPlainString(item.itemId) || toPlainString(item.internetMessageId),
     messageId: toPlainString(item.internetMessageId) || toPlainString(item.itemId),
+    conversationId: toPlainString(item.conversationId),
     subject: toPlainString(item.subject),
     from: item.from
       ? {

@@ -61,13 +61,13 @@ POST /api/email/parse
 By default, the bridge forwards parser requests to the deployed Railway API:
 
 ```text
-https://tracktalents-ai-production.up.railway.app
+https://tracktalents-email-parser-production.up.railway.app
 ```
 
 Override it when needed:
 
 ```bash
-EMAIL_PARSER_API_URL=https://tracktalents-ai-production.up.railway.app npm run dev
+EMAIL_PARSER_API_URL=https://tracktalents-email-parser-production.up.railway.app npm run dev
 ```
 
 ## Railway Deployment

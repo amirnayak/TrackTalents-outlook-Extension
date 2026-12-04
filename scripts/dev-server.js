@@ -25,7 +25,7 @@ const API_HOST =
 const APP_HOST =
   process.env.APP_HOST || (IS_PRODUCTION_HOSTING ? PRODUCTION_APP_HOST : DEVELOPMENT_APP_HOST);
 const EMAIL_PARSER_API_URL =
-  process.env.EMAIL_PARSER_API_URL || "https://tracktalents-ai-production.up.railway.app";
+  process.env.EMAIL_PARSER_API_URL || "https://tracktalents-email-parser-production.up.railway.app";
 const ADDIN_PUBLIC_URL = process.env.ADDIN_PUBLIC_URL || "";
 const REQUEST_BODY_LIMIT = process.env.REQUEST_BODY_LIMIT || "100mb";
 const OUTLOOK_IMPORT_SESSION_TTL_MS = 15 * 60 * 1000;
