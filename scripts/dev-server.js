@@ -53,6 +53,12 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: REQUEST_BODY_LIMIT }));
 
+// Gmail shares API helpers while its routes are enabled only in Development.
+if (IS_DEVELOPMENT_HOSTING && API_HOST === DEVELOPMENT_API_HOST &&
+    APP_HOST === "https://newtest.tracktalents.com") {
+  require("./gmail-routes")(app, { API_HOST, APP_HOST, ADDIN_PUBLIC_URL, EMAIL_PARSER_API_URL, API_REQUEST_TIMEOUT_MS, readAccessToken, uploadAttachmentToTrackTalents, parseResumeWithTrackTalents, buildImportedDocument, buildFallbackCandidateImportData, sanitizeEmailContext, decodeAttachmentBuffer, readApiResponse, buildEmailAddinRecordPayload, normalizeEmailAddinRecord, pickFirstString, extractApiMessage, sanitizeEmailAddinData, cacheEmailAddinRecord, buildPreviewCandidateImportPayload });
+}
+
 app.get("/manifest.xml", (req, res) => {
   const manifestFile = IS_PRODUCTION_HOSTING
     ? "tracktalents-outlook-production.xml"
