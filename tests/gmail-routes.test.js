@@ -8,6 +8,7 @@ test('Gmail imports validate the account, preserve data, expire safely, and keep
   app.use(express.json());
   const originalFetch = global.fetch;
   const uploads = [];
+  const emailRecords = [];
   global.fetch = async (url, options) => {
     const parsed = new URL(url);
     if (parsed.hostname !== 'api.example.test') return originalFetch(url, options);
@@ -16,7 +17,7 @@ test('Gmail imports validate the account, preserve data, expire safely, and keep
       if (token === 'Bearer invalid') return Response.json({}, { status: 401 });
       return Response.json({ Id: token === 'Bearer different-tenant' ? 'tenant-b' : 'tenant-a' });
     }
-    if (parsed.pathname.endsWith('/EmailAddinRecord')) return Response.json({ _id: 'email-record' });
+    if (parsed.pathname.endsWith('/EmailAddinRecord')) { emailRecords.push(JSON.parse(options.body)); return Response.json({ _id: 'email-record' }); }
     throw new Error('Unexpected API request');
   };
   register(app, {
@@ -28,7 +29,7 @@ test('Gmail imports validate the account, preserve data, expire safely, and keep
     readAccessToken: req => (req.headers.authorization || '').replace(/^Bearer /, ''),
     uploadAttachmentToTrackTalents: async attachment => { uploads.push(attachment.name); return 'file-id'; },
     parseResumeWithTrackTalents: async () => ({ Data: { FirstName: 'Test', Contact: { Email1: 'test@example.invalid' } } }),
-    buildImportedDocument: attachment => ({ DocumentName: attachment.name }),
+    buildImportedDocument: (attachment, id, userId) => ({ DocumentName: attachment.name, DocumentGuid: id, UserId: userId }),
     decodeAttachmentBuffer: attachment => Buffer.from(attachment.content, 'base64'),
     readApiResponse: response => response.json(),
     buildEmailAddinRecordPayload: email => ({ EmailData: email }),
@@ -72,6 +73,23 @@ test('Gmail imports validate the account, preserve data, expire safely, and keep
     assert.equal(payload.emailContext.bodyHtml, context.bodyHtml);
     assert.deepEqual(uploads, ['resume.txt']);
     assert.equal((await request('/api/gmail/import-session/unknown', 'valid')).status, 410);
+    const linked = await request('/api/gmail/email-action', 'valid', {
+      action: 'link-email', userId: 'user-1', attachments: [resume],
+      emailContext: { ...context, bodyPreview: 'Text fallback', cc: 'cc@example.com', bcc: 'bcc@example.com', sentAt: '2026-12-28T00:00:00Z' },
+    });
+    assert.equal(linked.status, 200, await linked.clone().text());
+    const prepared = await linked.json();
+    assert.equal(prepared.recordId, 'email-record');
+    assert.equal(prepared.documents[0].UserId, 'user-1');
+    assert.equal(prepared.documents[0].DocumentGuid, 'file-id');
+    const email = emailRecords.at(-1).EmailData;
+    assert.equal(email.Body, context.bodyHtml);
+    assert.equal(email.BodyText, 'Text fallback');
+    assert.equal(email.BodyHtml, undefined);
+    assert.equal(email.MessageId, context.messageId);
+    assert.equal(email.Cc[0].Email, 'cc@example.com');
+    assert.equal(email.Bcc[0].Email, 'bcc@example.com');
+
   } finally {
     global.fetch = originalFetch;
     await new Promise(resolve => server.close(resolve));

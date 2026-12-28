@@ -313,12 +313,21 @@ async function createGmailEmailRecord(type, context, documents, accessToken) {
     MessageId: context.messageId,
     From: gmailParticipant(context.from),
     ReplyTo: gmailParticipant(context.replyTo),
-    To: gmailRecipients(context.to)
+    To: gmailRecipients(context.to),
+    Cc: gmailRecipients(context.cc),
+    Bcc: gmailRecipients(context.bcc),
+    SentAt: context.sentAt || "",
+    BodyText: context.bodyPreview || ""
   };
+  // Match the Outlook API contract. Attachments are associated with the selected
+  // entity and carried in activity metadata; the email API stores the full HTML.
+  const payload = buildEmailAddinRecordPayload(email, type, null, null);
+  delete payload.EmailData.BodyHtml;
+  Object.assign(payload.EmailData, { Cc: email.Cc, Bcc: email.Bcc, SentAt: email.SentAt, BodyText: email.BodyText });
   const response = await fetch(new URL("EmailAddinRecord", API_HOST), {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify(buildEmailAddinRecordPayload(email, type, null, null)),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS)
   });
   const data = await readApiResponse(response);
@@ -414,10 +423,11 @@ app.post("/api/gmail/email-action", async (req, res) => {
         warnings.push("Email parsing failed. Review the form manually.");
       }
     }
+    const userId = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
     const documents = [];
     for (const attachment of attachments) {
       const id = await uploadAttachmentToTrackTalents(attachment, accessToken);
-      documents.push(buildImportedDocument(attachment, id, ""));
+      documents.push(buildImportedDocument(attachment, id, userId));
     }
     const record = await createGmailEmailRecord(type, emailContext, documents, accessToken);
     if (action === "link-email") {
