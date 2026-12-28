@@ -1179,7 +1179,9 @@ function handleActionRequest(actionId) {
     return;
   }
 
-  if (isResumeImportAction(actionId)) {
+  const submitWithoutResume = actionId === "submit-resume-contact" &&
+    !getImportableAttachments().some(attachment => isResumeFile(attachment.name));
+  if (isResumeImportAction(actionId) && !submitWithoutResume) {
     openImportModal(actionId);
     return;
   }
@@ -2904,7 +2906,7 @@ async function handleDirectActionLaunch(actionId, launchWindow = null) {
     render();
 
     const emailBody = await getCurrentEmailBodyForStorage({ requireHtml: true });
-    const emailParserTask = isEmailParserAction(actionId)
+    const emailParserTask = isEmailParserAction(actionId) && actionId !== "submit-resume-contact"
       ? parseCurrentEmailForAction(actionId)
           .then((parserResult) => {
             logEmailAddinRecordDebug("Email parsed", {
