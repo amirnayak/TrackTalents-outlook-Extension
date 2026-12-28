@@ -89,6 +89,21 @@ test('Gmail imports validate the account, preserve data, expire safely, and keep
     assert.equal(email.MessageId, context.messageId);
     assert.equal(email.Cc[0].Email, 'cc@example.com');
     assert.equal(email.Bcc[0].Email, 'bcc@example.com');
+    const noAttachment = await request('/api/gmail/email-action', 'valid', {
+      action: 'submit-resume-contact', attachments: [],
+      emailContext: { ...context, from: 'Sender <sender@example.com>', replyTo: 'reply@example.com' },
+    });
+    assert.equal(noAttachment.status, 200, await noAttachment.clone().text());
+    const noAttachmentUrl = new URL((await noAttachment.json()).launchUrl);
+    assert.equal(noAttachmentUrl.pathname, '/candidates');
+    assert.equal(noAttachmentUrl.searchParams.get('action'), 'submit-resume-contact');
+    const recoveredSubmission = await request('/api/gmail/import-session/' + noAttachmentUrl.searchParams.get('outlookImportSessionId'), 'valid');
+    const submission = await recoveredSubmission.json();
+    assert.deepEqual(submission.documents, []);
+    assert.equal(submission.emailContext.fromEmail, 'sender@example.com');
+    assert.equal(submission.emailContext.replyToEmail, 'reply@example.com');
+    assert.equal(submission.selectedResumeName, undefined);
+
 
   } finally {
     global.fetch = originalFetch;
